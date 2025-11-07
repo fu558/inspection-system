@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>粗格栅巡检</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white; border-radius: 20px; padding: 40px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1); max-width: 500px; width: 100%;
+            text-align: center; animation: fadeInUp 0.6s ease-out;
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .location-header { margin-bottom: 30px; }
+        .location-icon {
+            width: 80px; height: 80px; background: linear-gradient(135deg, #1890ff, #667eea);
+            border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center;
+            justify-content: center; color: white; font-size: 32px;
+            box-shadow: 0 8px 20px rgba(24, 144, 255, 0.3);
+        }
+        h1 { color: #333; margin-bottom: 8px; font-size: 24px; font-weight: 600; }
+        .description { color: #666; margin-bottom: 10px; font-size: 14px; }
+        .status-card {
+            background: #f8f9fa; border-radius: 16px; padding: 30px 25px; margin-bottom: 25px;
+            border-left: 5px solid; transition: all 0.3s ease;
+        }
+        .status-valid { border-left-color: #52c41a; background: linear-gradient(135deg, #f6ffed, #f6ffed); }
+        .status-invalid { border-left-color: #ff4d4f; background: linear-gradient(135deg, #fff2f0, #fff2f0); }
+        .status-icon { font-size: 56px; margin-bottom: 20px; animation: bounce 2s infinite; }
+        @keyframes bounce {
+            0%,20%,50%,80%,100% { transform: translateY(0); }
+            40% { transform: translateY(-10px); }
+            60% { transform: translateY(-5px); }
+        }
+        .status-text { font-size: 20px; font-weight: 600; margin-bottom: 15px; }
+        .countdown { font-size: 32px; font-weight: bold; color: #1890ff; margin: 20px 0; font-family: 'Courier New', monospace; }
+        .time-info { background: #e6f7ff; border-radius: 10px; padding: 15px; margin: 20px 0; border: 1px solid #91d5ff; }
+        .btn {
+            background: #1890ff; color: white; border: none; padding: 12px 30px; border-radius: 25px;
+            font-size: 16px; cursor: pointer; transition: all 0.3s; text-decoration: none; display: inline-block;
+            font-weight: 500;
+        }
+        .btn:hover { background: #40a9ff; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(24, 144, 255, 0.3); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-success { background: #52c41a; }
+        .btn-success:hover { background: #73d13d; }
+        .footer { margin-top: 25px; color: #999; font-size: 12px; text-align: center; border-top: 1px solid #d9d9d9; padding-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="location-header">
+            <div class="location-icon">⚙️</div>
+            <h1>粗格栅巡检</h1>
+            <p class="description">每3小时开放30分钟巡检窗口</p>
+        </div>
+
+        <div class="status-card" id="statusCard">
+            <div id="statusIcon" class="status-icon">⏳</div>
+            <div id="statusText" class="status-text">检查时间状态...</div>
+            <div id="countdown" class="countdown"></div>
+            <div id="timeInfo" class="time-info"></div>
+            
+            <button id="actionBtn" class="btn" disabled>请稍候...</button>
+        </div>
+
+        <div class="footer">
+            <p>系统时间: <span id="currentTime"></span></p>
+            <p>智能时间控制系统 - 粗格栅专用</p>
+        </div>
+    </div>
+
+    <script>
+        const CONFIG = {
+            dingtalkFormUrl: 'https://alidocs.dingtalk.com/notable/share/form/v01vBPlN5jyX3A8kOdG_JCYsinW_OkwujgG?prefill_巡检地点=粗格栅',
+            locationName: '粗格栅',
+            locationIcon: '⚙️',
+            validPeriods: [
+                '00:00-00:30', '03:00-03:30', '06:00-06:30',
+                '09:00-09:30', '12:00-12:30', '15:00-15:30', 
+                '18:00-18:30', '21:00-21:30'
+            ],
+            redirectDelay: 3000
+        };
+
+        class SingleLocationTimer {
+            constructor(config) {
+                this.config = config;
+                this.updateDisplay();
+                setInterval(() => this.updateDisplay(), 1000);
+            }
+            
+            isValidTime() {
+                const now = new Date();
+                const currentTime = now.getHours().toString().padStart(2, '0') + ':' + 
+                                  now.getMinutes().toString().padStart(2, '0');
+                
+                return this.config.validPeriods.some(period => {
+                    const [start, end] = period.split('-');
+                    return currentTime >= start && currentTime < end;
+                });
+            }
+            
+            getNextValidTime() {
+                const now = new Date();
+                const currentTime = now.getHours() * 60 + now.getMinutes();
+                
+                for (let period of this.config.validPeriods) {
+                    const [start, end] = period.split('-');
+                    const [startHour, startMinute] = start.split(':').map(Number);
+                    const startTime = startHour * 60 + startMinute;
+                    
+                    if (currentTime < startTime) {
+                        return { start, end, type: 'today' };
+                    }
+                }
+                
+                return { 
+                    start: this.config.validPeriods[0].split('-')[0], 
+                    end: this.config.validPeriods[0].split('-')[1],
+                    type: 'tomorrow'
+                };
+            }
+            
+            updateDisplay() {
+                const isValid = this.isValidTime();
+                const next = this.getNextValidTime();
+                const now = new Date();
+                
+                document.getElementById('currentTime').textContent = now.toLocaleString('zh-CN');
+                
+                if (isValid) {
+                    this.showValidState();
+                } else {
+                    this.showInvalidState(next);
+                }
+            }
+            
+            showValidState() {
+                const statusCard = document.getElementById('statusCard');
+                statusCard.className = 'status-card status-valid';
+                
+                document.getElementById('statusIcon').textContent = '✅';
+                document.getElementById('statusText').innerHTML = '<div style="color: #52c41a;">巡检时间有效</div>';
+                document.getElementById('timeInfo').innerHTML = 
+                    `<strong>${this.config.locationName}</strong> - 当前处于有效巡检时间段，请准备开始巡检`;
+                
+                const btn = document.getElementById('actionBtn');
+                btn.textContent = `开始 ${this.config.locationName} 巡检`;
+                btn.className = 'btn btn-success';
+                btn.disabled = false;
+                btn.onclick = () => {
+                    window.location.href = this.config.dingtalkFormUrl;
+                };
+                
+                let countdown = 3;
+                document.getElementById('countdown').textContent = `${countdown}秒后自动跳转`;
+                
+                const countdownInterval = setInterval(() => {
+                    countdown--;
+                    if (countdown > 0) {
+                        document.getElementById('countdown').textContent = `${countdown}秒后自动跳转`;
+                    } else {
+                        clearInterval(countdownInterval);
+                        window.location.href = this.config.dingtalkFormUrl;
+                    }
+                }, 1000);
+            }
+            
+            showInvalidState(next) {
+                const statusCard = document.getElementById('statusCard');
+                statusCard.className = 'status-card status-invalid';
+                
+                document.getElementById('statusIcon').textContent = '⏱️';
+                document.getElementById('statusText').innerHTML = '<div style="color: #ff4d4f;">未到巡检时间</div>';
+                
+                const now = new Date();
+                const [nextHour, nextMinute] = next.start.split(':').map(Number);
+                const nextTime = new Date();
+                if (next.type === 'tomorrow') {
+                    nextTime.setDate(nextTime.getDate() + 1);
+                }
+                nextTime.setHours(nextHour, nextMinute, 0, 0);
+                
+                const diff = nextTime - now;
+                const hours = Math.floor(diff / (1000 * 60 * 60));
+                const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+                
+                document.getElementById('countdown').textContent = 
+                    `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                document.getElementById('timeInfo').innerHTML = 
+                    `<strong>${this.config.locationName}</strong> - 下次巡检: ${next.start}-${next.end} ${next.type === 'tomorrow' ? '(明日)' : ''}`;
+                
+                const btn = document.getElementById('actionBtn');
+                btn.textContent = '等待巡检时间';
+                btn.className = 'btn';
+                btn.disabled = true;
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            new SingleLocationTimer(CONFIG);
+        });
+    </script>
+</body>
+</html>
